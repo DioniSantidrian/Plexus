@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plexus Magenta</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #050407;
+      --pink: #ff1dbf;
+      --violet: #8d20ff;
+      --wine: #3b082f;
+      --text: #f9d8f3;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      min-height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+    }
+
+    .scene {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 25% 28%, rgba(255, 25, 190, 0.24), transparent 22%),
+        radial-gradient(circle at 62% 48%, rgba(146, 28, 255, 0.14), transparent 24%),
+        radial-gradient(circle at 77% 78%, rgba(255, 0, 142, 0.16), transparent 22%),
+        linear-gradient(120deg, #030205 0%, #0a0610 42%, #040306 100%);
+    }
+
+    .scene::before,
+    .scene::after {
+      content: "";
+      position: absolute;
+      inset: -12%;
+      pointer-events: none;
+    }
+
+    .scene::before {
+      background:
+        radial-gradient(circle at 19% 62%, rgba(255, 0, 166, 0.24), transparent 12%),
+        radial-gradient(circle at 52% 24%, rgba(255, 37, 194, 0.18), transparent 9%),
+        radial-gradient(circle at 82% 35%, rgba(123, 26, 235, 0.12), transparent 12%);
+      filter: blur(30px);
+      opacity: 0.86;
+      animation: driftGlow 14s ease-in-out infinite alternate;
+    }
+
+    .scene::after {
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
+      background-size: 86px 86px;
+      mask-image: radial-gradient(circle at center, black 0%, transparent 72%);
+      opacity: 0.18;
+    }
+
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .grain {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        repeating-radial-gradient(circle at 21% 17%, rgba(255,255,255,0.08) 0 1px, transparent 1px 7px);
+      mix-blend-mode: overlay;
+      opacity: 0.08;
+    }
+
+    .caption {
+      position: fixed;
+      left: clamp(18px, 4vw, 56px);
+      bottom: clamp(18px, 4vw, 52px);
+      max-width: min(460px, calc(100vw - 36px));
+      color: var(--text);
+      text-shadow: 0 0 24px rgba(255, 29, 191, 0.58);
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .caption h1 {
+      margin: 0;
+      font-size: clamp(2.4rem, 7vw, 6.6rem);
+      line-height: 0.9;
+      letter-spacing: 0;
+      font-weight: 800;
+    }
+
+    .caption p {
+      width: min(34rem, 100%);
+      margin: 16px 0 0;
+      color: rgba(249, 216, 243, 0.72);
+      font-size: clamp(0.95rem, 1.7vw, 1.15rem);
+      line-height: 1.6;
+    }
+
+    @keyframes driftGlow {
+      from {
+        transform: translate3d(-2%, -1%, 0) scale(1);
+      }
+      to {
+        transform: translate3d(2%, 1%, 0) scale(1.08);
+      }
+    }
+
+    @media (max-width: 680px) {
+      .caption {
+        bottom: 28px;
+      }
+
+      .caption p {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="scene" aria-label="Animacion plexus magenta">
+    <canvas id="plexus"></canvas>
+    <div class="grain"></div>
+  </main>
+  <section class="caption" aria-hidden="true">
+    <h1>Plexus</h1>
+    <p>Una red viva de luz, nodos y planos triangulares flotando sobre un fondo profundo.</p>
+  </section>
+
+  <script>
+    const canvas = document.querySelector("#plexus");
+    const ctx = canvas.getContext("2d", { alpha: true });
+    const pointer = { x: 0, y: 0, active: false };
+    const particles = [];
+    const flares = [];
+    let width = 0;
+    let height = 0;
+    let pixelRatio = 1;
+    let lastTime = 0;
+
+    const palette = {
+      hot: [255, 28, 190],
+      soft: [255, 85, 218],
+      violet: [146, 31, 255],
+      dim: [98, 12, 86]
+    };
+
+    function rgba(color, alpha) {
+      return `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${alpha})`;
+    }
+
+    function random(min, max) {
+      return Math.random() * (max - min) + min;
+    }
+
+    function resize() {
+      pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * pixelRatio);
+      canvas.height = Math.floor(height * pixelRatio);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      seedParticles();
+    }
+
+    function seedParticles() {
+      particles.length = 0;
+      flares.length = 0;
+      const area = width * height;
+      const count = Math.max(58, Math.min(150, Math.floor(area / 11800)));
+
+      for (let i = 0; i < count; i += 1) {
+        particles.push({
+          x: random(-80, width + 80),
+          y: random(-80, height + 80),
+          vx: random(-0.22, 0.22),
+          vy: random(-0.18, 0.18),
+          radius: random(1.2, 3.8),
+          depth: random(0.28, 1),
+          phase: random(0, Math.PI * 2),
+          color: Math.random() > 0.22 ? palette.hot : palette.violet
+        });
+      }
+
+      const flareCount = Math.max(7, Math.floor(count / 12));
+      for (let i = 0; i < flareCount; i += 1) {
+        flares.push({
+          x: random(0, width),
+          y: random(0, height),
+          radius: random(36, 130),
+          phase: random(0, Math.PI * 2),
+          speed: random(0.0002, 0.00058),
+          color: Math.random() > 0.35 ? palette.hot : palette.violet
+        });
+      }
+    }
+
+    function wrap(point) {
+      const margin = 100;
+      if (point.x < -margin) point.x = width + margin;
+      if (point.x > width + margin) point.x = -margin;
+      if (point.y < -margin) point.y = height + margin;
+      if (point.y > height + margin) point.y = -margin;
+    }
+
+    function drawBackground(time) {
+      ctx.clearRect(0, 0, width, height);
+
+      for (const flare of flares) {
+        const pulse = 0.72 + Math.sin(time * flare.speed + flare.phase) * 0.28;
+        const gradient = ctx.createRadialGradient(flare.x, flare.y, 0, flare.x, flare.y, flare.radius * pulse);
+        gradient.addColorStop(0, rgba(flare.color, 0.2));
+        gradient.addColorStop(0.38, rgba(flare.color, 0.075));
+        gradient.addColorStop(1, rgba(flare.color, 0));
+        ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.arc(flare.x, flare.y, flare.radius * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function updateParticles(delta, time) {
+      const cursorStrength = pointer.active ? 1 : 0;
+
+      for (const p of particles) {
+        const sway = Math.sin(time * 0.00055 + p.phase) * 0.09;
+        p.x += (p.vx + sway) * delta * (0.35 + p.depth);
+        p.y += (p.vy + Math.cos(time * 0.00042 + p.phase) * 0.08) * delta * (0.35 + p.depth);
+
+        if (cursorStrength) {
+          const dx = pointer.x - p.x;
+          const dy = pointer.y - p.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          if (dist < 190) {
+            const pull = (1 - dist / 190) * 0.028 * cursorStrength;
+            p.x += dx * pull;
+            p.y += dy * pull;
+          }
+        }
+
+        wrap(p);
+      }
+    }
+
+    function drawConnections(time) {
+      const maxDistance = Math.min(178, Math.max(118, width * 0.12));
+
+      for (let i = 0; i < particles.length; i += 1) {
+        const a = particles[i];
+        const neighbors = [];
+
+        for (let j = i + 1; j < particles.length; j += 1) {
+          const b = particles[j];
+          const dx = a.x - b.x;
+          const dy = a.y - b.y;
+          const distance = Math.hypot(dx, dy);
+
+          if (distance < maxDistance) {
+            const closeness = 1 - distance / maxDistance;
+            const depth = (a.depth + b.depth) * 0.5;
+            const alpha = closeness * depth * 0.5;
+
+            ctx.lineWidth = 0.55 + depth * 0.9;
+            ctx.strokeStyle = rgba(Math.random() > 0.84 ? palette.soft : palette.hot, alpha);
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+
+            if (neighbors.length < 2 && closeness > 0.28) {
+              neighbors.push({ p: b, closeness });
+            }
+          }
+        }
+
+        if (neighbors.length === 2 && Math.sin(time * 0.001 + a.phase) > -0.2) {
+          const b = neighbors[0].p;
+          const c = neighbors[1].p;
+          const alpha = Math.min(0.24, (neighbors[0].closeness + neighbors[1].closeness) * a.depth * 0.12);
+          const gradient = ctx.createLinearGradient(a.x, a.y, c.x, c.y);
+          gradient.addColorStop(0, rgba(palette.hot, alpha));
+          gradient.addColorStop(0.52, rgba(palette.soft, alpha * 0.72));
+          gradient.addColorStop(1, rgba(palette.violet, alpha * 0.35));
+
+          ctx.fillStyle = gradient;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.lineTo(c.x, c.y);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+
+    function drawParticles(time) {
+      ctx.save();
+      ctx.shadowColor = "rgba(255, 28, 190, 0.92)";
+      ctx.shadowBlur = 18;
+
+      for (const p of particles) {
+        const pulse = 0.65 + Math.sin(time * 0.003 + p.phase) * 0.35;
+        const radius = p.radius * (0.75 + p.depth * 0.8 + pulse * 0.35);
+        const gradient = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius * 4.2);
+        gradient.addColorStop(0, rgba(p.color, 0.9));
+        gradient.addColorStop(0.2, rgba(p.color, 0.38));
+        gradient.addColorStop(1, rgba(p.color, 0));
+
+        ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius * 4.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = rgba(palette.soft, 0.7 * p.depth);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(0.8, radius * 0.45), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawStreaks(time) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+
+      for (let i = 0; i < 8; i += 1) {
+        const seed = i * 997;
+        const x = (Math.sin(time * 0.00019 + seed) * 0.5 + 0.5) * (width + 160) - 80;
+        const y = (Math.cos(time * 0.00015 + seed) * 0.5 + 0.5) * (height + 160) - 80;
+        const length = 28 + Math.sin(time * 0.0007 + seed) * 18;
+        const angle = Math.sin(seed) * Math.PI;
+
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        const gradient = ctx.createLinearGradient(-length, 0, length, 0);
+        gradient.addColorStop(0, "rgba(255, 28, 190, 0)");
+        gradient.addColorStop(0.5, "rgba(255, 28, 190, 0.52)");
+        gradient.addColorStop(1, "rgba(146, 31, 255, 0)");
+        ctx.strokeStyle = gradient;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-length, 0);
+        ctx.lineTo(length, 0);
+        ctx.stroke();
+        ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      }
+
+      ctx.restore();
+    }
+
+    function render(time) {
+      const delta = Math.min(34, time - lastTime || 16);
+      lastTime = time;
+
+      drawBackground(time);
+      updateParticles(delta, time);
+      drawConnections(time);
+      drawStreaks(time);
+      drawParticles(time);
+
+      requestAnimationFrame(render);
+    }
+
+    window.addEventListener("resize", resize);
+    window.addEventListener("pointermove", (event) => {
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      pointer.active = true;
+    });
+    window.addEventListener("pointerleave", () => {
+      pointer.active = false;
+    });
+
+    resize();
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
